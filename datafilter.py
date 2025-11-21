@@ -383,6 +383,7 @@ class MainForm(QWidget):
         self.resultBox.blockSignals(True)
         self.resultBox.clear()
         self.resultBox._show_placeholder = False
+        self.resultBox._remove_placeholder_style()
         self.resultBox.setPlainText("\n".join(filtered) + "\n")
         self.resultBox.blockSignals(False)
         self._update_line_counts()
@@ -398,12 +399,11 @@ class MainForm(QWidget):
             QMessageBox.warning(self, "Không có dữ liệu", "Không có dữ liệu để xuất!")
             return
 
-        # Ưu tiên D:\Non_Documents
+        # ==== Đường dẫn lưu file ====
         preferred_dir = pathlib.Path("D:/Non_Documents")
         if not preferred_dir.exists():
             preferred_dir = pathlib.Path.home() / "Documents"
-
-        default_filename = f"KetQua_{datetime.now():%Y%m%d_%H%M%S}.txt"
+        default_filename = f"TOA_DO_{datetime.now():%Y%m%d_%H%M%S}.txt"
         default_path = preferred_dir / default_filename
 
         file_path, _ = QFileDialog.getSaveFileName(
@@ -412,28 +412,59 @@ class MainForm(QWidget):
             str(default_path),
             "Text Files (*.txt);;All Files (*)"
         )
-
         if not file_path:
-            return  # Bấm Cancel
+            return  # người dùng bấm Cancel
 
         try:
-            # Ghi file
-            pathlib.Path(file_path).write_text(self.resultBox.toPlainText().rstrip(), encoding="utf-8")
+            # ==== Ghi file ====
+            pathlib.Path(file_path).write_text(self.resultBox.toPlainText().rstrip(),
+                                            encoding="utf-8")
 
-            # Hỏi có muốn mở thư mục không
-            reply = QMessageBox.question(
-                self,
-                "Thành công!",
-                f"Đã xuất file thành công!\n\n{pathlib.Path(file_path).name}\n\nMở thư mục và chọn file vừa tạo?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.Yes
+            # ==== Tạo QMessageBox thành công ====
+            msg = QMessageBox(self)
+            msg.setIcon(QMessageBox.Icon.Information)
+            msg.setWindowTitle("Thành công!")
+            msg.setText("Đã xuất file thành công.\n\nMở thư mục và chọn file vừa tạo?")
+            msg.setInformativeText(pathlib.Path(file_path).name)
+
+            # ----- CHI TIẾT (Detailed Text) -----
+            # Thông tin tóm tắt
+            try:
+                p = pathlib.Path(file_path)
+                st = p.stat()
+                size_kb = st.st_size / 1024
+                mtime = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                size_kb = None
+                mtime = "N/A"
+
+            preview = "\n".join(self.resultBox.toPlainText().splitlines()[:10])
+            details_plain = (
+                f"Đường dẫn: {file_path}\n"
+                f"Kích thước: {size_kb:,.2f} KB\n" if size_kb is not None else "Kích thước: N/A\n"
+                f"Ngày sửa: {mtime}\n\n"
+                "Preview (tối đa 10 dòng):\n"
+                f"{preview or '[Không có nội dung hiển thị]'}"
             )
+            # Qt sẽ tự sinh một nút “Hiển thị chi tiết…” → không đóng dialog khi nhấn
+            msg.setDetailedText(details_plain)
 
+            # ----- Nút Yes/No (đổi sang tiếng Việt) -----
+            msg.setStandardButtons(QMessageBox.StandardButton.Yes |
+                                QMessageBox.StandardButton.No)
+            yes_btn = msg.button(QMessageBox.StandardButton.Yes)
+            no_btn  = msg.button(QMessageBox.StandardButton.No)
+            if yes_btn: yes_btn.setText("Có")
+            if no_btn:  no_btn.setText("Không")
+            msg.setDefaultButton(QMessageBox.StandardButton.Yes)
+            msg.setMinimumWidth(420)
+
+            # hiển thị dialog và xử lý kết quả
+            reply = msg.exec()
             if reply == QMessageBox.StandardButton.Yes:
-                # Mở thư mục và highlight file vừa lưu luôn!
                 import subprocess
                 subprocess.run(['explorer', '/select,', os.path.normpath(file_path)])
-                
+
         except Exception as e:
             QMessageBox.critical(self, "Lỗi", f"Không lưu được file:\n{e}")
 
